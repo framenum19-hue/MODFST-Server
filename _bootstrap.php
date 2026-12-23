@@ -18,6 +18,51 @@ function envv(string $key): string {
 function db(): PDO {
     static $pdo = null;
     if ($pdo instanceof PDO) return $pdo;
+    $driver = strtolower(envv('DB_DRIVER'));
+    if ($driver === 'sqlite') {
+        $path = envv('DB_SQLITE_PATH') ?: (__DIR__ . '/modfst_local.sqlite');
+        try {
+            $pdo = new PDO("sqlite:{$path}", null, null, [
+                PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+                PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+            ]);
+            $pdo->exec("
+                CREATE TABLE IF NOT EXISTS admins (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    username TEXT NOT NULL UNIQUE,
+                    password_hash TEXT NOT NULL,
+                    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+                );
+                CREATE TABLE IF NOT EXISTS users (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    username TEXT NOT NULL UNIQUE,
+                    status TEXT NOT NULL DEFAULT 'active',
+                    expired_date TEXT NULL,
+                    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+                );
+                CREATE TABLE IF NOT EXISTS activity (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    admin_id INTEGER NULL,
+                    action TEXT NOT NULL,
+                    detail TEXT NULL,
+                    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+                );
+            ");
+            $initUser = envv('ADMIN_USERNAME');
+            $initPass = envv('ADMIN_PASSWORD');
+            if ($initUser !== '' && $initPass !== '') {
+                $count = (int)$pdo->query('SELECT COUNT(*) FROM admins')->fetchColumn();
+                if ($count === 0) {
+                    $stmt = $pdo->prepare('INSERT INTO admins (username, password_hash) VALUES (?, ?)');
+                    $stmt->execute([$initUser, password_hash($initPass, PASSWORD_DEFAULT)]);
+                }
+            }
+            return $pdo;
+        } catch (Throwable $e) {
+            json_out(500, ['error' => 'SQLite connection failed']);
+        }
+    }
     $host = envv('DB_HOST');
     $name = envv('DB_NAME');
     $user = envv('DB_USER');
