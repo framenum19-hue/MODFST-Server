@@ -1,0 +1,3 @@
+modfst_local.sqlite
+*.sqlite
+modfst_app/
